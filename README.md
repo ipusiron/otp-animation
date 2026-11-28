@@ -295,6 +295,7 @@ C₁⊕C₂は鍵によらず`19 0D 00 74 70 0C 06 6B 00 13 65 74 01 16 00 1B 01
 
 - [NSA Cryptologic Almanac: VENONA: An Overview](https://www.nsa.gov/Portals/70/documents/news-features/declassified-documents/crypto-almanac-50th/VENONA_An_Overview.pdf)（一次資料）
 - [Wikipedia: Venona project](https://en.wikipedia.org/wiki/Venona_project)（補助資料）
+- [Sixteen Gate Lattice（Day130）](https://ipusiron.github.io/sixteen-gate-lattice/)：2つの条件から作れる16の論理演算を、厳しさの順に1枚の図で見る。ワンタイムパッドの暗号化と復号に使うXORが、16の演算のどこにあるかを確かめられる。
 
 ## 🧪 テスト
 

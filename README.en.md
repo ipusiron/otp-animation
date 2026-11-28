@@ -257,6 +257,7 @@ Exported files contain plaintext, key and ciphertext.
   - Why OTP is secure
 - [NSA Cryptologic Almanac: VENONA: An Overview](https://www.nsa.gov/Portals/70/documents/news-features/declassified-documents/crypto-almanac-50th/VENONA_An_Overview.pdf) (primary source)
 - [Wikipedia: Venona project](https://en.wikipedia.org/wiki/Venona_project) (supplementary reference)
+- [Sixteen Gate Lattice (Day130)](https://ipusiron.github.io/sixteen-gate-lattice/): See all 16 two-input logic operations on one diagram, from loosest to strictest, and where XOR, which both encrypts and decrypts in a one-time pad, sits among them
 
 ## 🧪 Tests
 
