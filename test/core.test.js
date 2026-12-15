@@ -50,6 +50,17 @@ for (const [text, expected] of validations) {
   test(`validate ${JSON.stringify(text)}`, () => assert.deepEqual(core.validateText(text), expected));
 }
 
+test('a leading U+FEFF is preserved as message data during encryption and decryption', () => {
+  for (const text of ['\uFEFF', '\uFEFFabc', '\uFEFF\uFEFFあ']) {
+    const bytes = core.encodeText(text);
+    assert.equal(core.validateText(text).ok, true);
+    const key = fixedKey(bytes.length);
+    const cipher = core.xorBytes(bytes, key);
+    assert.deepEqual(core.decodeBytes(core.xorBytes(cipher, key)), { text, valid: true });
+  }
+  assert.deepEqual(core.decodeBytes([0xef, 0xbb, 0xbf, 0xff]), { text: '\uFEFF\ufffd', valid: false });
+});
+
 for (const [bytes, text, valid] of [
   [[0x48, 0x49], 'HI', true], [[0xe3, 0x81, 0x82], 'あ', true],
   [[0xe3, 0x81], '\ufffd', false], [[0xff], '\ufffd', false], [[0x80, 0x41], '\ufffdA', false]

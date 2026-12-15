@@ -34,10 +34,11 @@ const OtpCore = (() => {
 
   function decodeBytes(bytes) {
     const u8 = Uint8Array.from(bytes);
+    // These are message bytes, so a leading U+FEFF is part of the plaintext.
     try {
-      return { text: new TextDecoder('utf-8', { fatal: true }).decode(u8), valid: true };
+      return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(u8), valid: true };
     } catch {
-      return { text: new TextDecoder('utf-8').decode(u8), valid: false };
+      return { text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(u8), valid: false };
     }
   }
 
