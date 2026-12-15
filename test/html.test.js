@@ -8,6 +8,87 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
+test('copy fallback reports rejection and always removes its temporary field', async () => {
+  const toast = { classList: { add() {}, remove() {} } };
+  const fields = new Set();
+  const document = {
+    body: { appendChild: field => fields.add(field) },
+    getElementById: () => toast,
+    createElement: () => ({ select() {}, remove() { fields.delete(this); } })
+  };
+  const context = {
+    document, navigator: {}, setTimeout() {}, clearTimeout() {},
+    i18n: { assign: (el, key, value) => { el[key] = value; }, t: key => key }
+  };
+  vm.runInNewContext(read('js/clipboard.js'), context);
+  for (const result of [false, null, true]) {
+    document.execCommand = () => {
+      if (result === null) throw new Error('denied');
+      return result;
+    };
+    await context.copyToClipboard('example');
+    assert.equal(toast.textContent, result ? 'copy.done' : 'copy.failed');
+    assert.equal(fields.size, 0);
+  }
+});
+
+test('delayed clipboard reads respect newer edits, key generation, new pastes and byte limits', async () => {
+  const pending = [];
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, { addEventListener(name, fn) { this[name] = fn; } });
+    return elements.get(id);
+  };
+  const context = {
+    document: { getElementById: get },
+    navigator: { clipboard: { readText: () => new Promise(resolve => pending.push(resolve)) } },
+    OtpCore: require('../js/otp-core.js'), setTimeout, clearTimeout, inputError: key => key,
+    i18n: { t: key => key }, encryptionCipher() {}, decryptionPlain() {}, setEncryptionKey() {},
+    updatePlaintext() {}, updateDecryptionInputs() {}
+  };
+  vm.runInNewContext(read('js/clipboard.js'), context);
+  const messages = [];
+  context.showToast = message => messages.push(message);
+  context.setupBitCopyButtons();
+  const finish = async (index, value) => {
+    pending[index](value);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  get('pastePlaintextBits').click();
+  get('plaintext').value = 'new';
+  get('plaintext').input();
+  await finish(0, '41');
+  assert.equal(get('plaintext').value, 'new');
+  get('pastePlaintextBits').click();
+  get('generateKey').click();
+  await finish(1, '42');
+  assert.equal(get('plaintext').value, 'new');
+  get('pasteCiphertextBits').click();
+  get('pasteCiphertextBits').click();
+  await finish(3, '43');
+  await finish(2, '44');
+  assert.equal(get('ciphertext').value, '43');
+  get('pasteCiphertextBits').click();
+  await finish(4, '45'.repeat(65));
+  assert.equal(get('ciphertext').value, '43');
+  assert.deepEqual(messages, ['paste.done', 'tooLong']);
+  let fallbackCalls = 0;
+  context.document.createElement = () => { fallbackCalls++; throw new Error('unexpected fallback'); };
+  let rejectWrite;
+  context.navigator.clipboard.writeText = () => new Promise((resolve, reject) => { rejectWrite = reject; });
+  for (const cancel of [get('plaintext').input, get('generateKey').click, () => context.copyToClipboard(''), get('pastePlaintextBits').click]) {
+    const writing = context.copyToClipboard('old');
+    cancel();
+    const before = messages.length;
+    rejectWrite(new Error('denied'));
+    await writing;
+    assert.equal(messages.length, before);
+  }
+  await finish(5, '46');
+  assert.equal(get('plaintext').value, 'F');
+  assert.equal(fallbackCalls, 0);
+});
+
 test('every application script has valid classic-script syntax', () => {
   for (const file of fs.readdirSync(path.join(root, 'js'))) new vm.Script(read(`js/${file}`));
 });

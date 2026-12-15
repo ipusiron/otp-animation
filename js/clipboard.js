@@ -15,38 +15,45 @@ function formatBitsForClipboard(bits) {
 }
 
 // トースト通知を表示
+let toastTimer;
 function showToast(message, type = 'success') {
   const toast = document.getElementById('toast');
   i18n.assign(toast, 'textContent', message);
   toast.className = `toast ${type}`;
   toast.classList.add('show');
   
-  setTimeout(() => {
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
     toast.classList.remove('show');
   }, 3000);
 }
 
 // クリップボードにコピー
-async function copyToClipboard(text, successMessage) {
-  
+let clipboardVersion = 0;
+async function copyToClipboard(text) {
+  const version = ++clipboardVersion;
+  if (!text) { showToast(i18n.t('copy.empty'), 'error'); return; }
   try {
     await navigator.clipboard.writeText(text);
-    showToast(successMessage, 'success');
-  } catch (err) {
+  } catch {
+    if (version !== clipboardVersion) return;
     // フォールバック: 古いブラウザ用
+    const previous = document.activeElement;
+    const textArea = document.createElement('textarea');
     try {
-      const textArea = document.createElement('textarea');
       textArea.value = text;
       document.body.appendChild(textArea);
       textArea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textArea);
-      showToast(successMessage, 'success');
-    } catch (fallbackErr) {
-      console.error('Copy failed:', fallbackErr);
+      if (!document.execCommand('copy')) throw new Error('copy');
+    } catch {
       showToast(i18n.t('copy.failed'), 'error');
+      return;
+    } finally {
+      textArea.remove();
+      previous?.focus({ preventScroll: true });
     }
   }
+  if (version === clipboardVersion) showToast(i18n.t('copy.done'));
 }
 
 // Parse binary first; hexadecimal is the alternative representation.
@@ -101,8 +108,7 @@ function setupBitCopyButtons() {
   for (const [id, source] of Object.entries(sources)) {
     document.getElementById(id).addEventListener('click', () => {
       const bytes = source();
-      if (!bytes.length) { showToast(i18n.t('copy.empty'), 'error'); return; }
-      copyToClipboard(formatBitsForClipboard(OtpCore.bytesToBits(bytes)), i18n.t('copy.done'));
+      copyToClipboard(formatBitsForClipboard(OtpCore.bytesToBits(bytes)));
     });
   }
   const targets = {
@@ -116,6 +122,7 @@ function setupBitCopyButtons() {
     },
     pasteKeyBits: setEncryptionKey,
     pasteCiphertextBits: bytes => {
+      if (bytes.length > OtpCore.MAX_BYTES) throw new Error('tooLong');
       document.getElementById('ciphertext').value = OtpCore.toHex(bytes);
       updateDecryptionInputs();
     },
@@ -125,9 +132,24 @@ function setupBitCopyButtons() {
       updateDecryptionInputs();
     }
   };
+  // Ignore stale reads, fallback copies and notifications after a permission prompt.
+  const cancel = () => { clipboardVersion++; };
+  for (const id of ['plaintext', 'ciphertext', 'decryptKey']) {
+    document.getElementById(id).addEventListener('input', cancel);
+  }
+  for (const id of ['generateKey', 'copyFromEncryption', 'generateDecryptKey']) {
+    document.getElementById(id).addEventListener('click', cancel);
+  }
   for (const [id, accept] of Object.entries(targets)) {
     document.getElementById(id).addEventListener('click', () => {
-      pasteFromClipboard(bytes => { accept(bytes); showToast(i18n.t('paste.done')); }, message => showToast(message, 'error'));
+      const request = ++clipboardVersion;
+      pasteFromClipboard(bytes => {
+        if (request !== clipboardVersion) return;
+        accept(bytes);
+        showToast(i18n.t('paste.done'));
+      }, message => {
+        if (request === clipboardVersion) showToast(message, 'error');
+      });
     });
   }
 }
